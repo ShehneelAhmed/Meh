@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" width="1440" height="760">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#161616"/>
+      <stop offset="100%" stop-color="#2E2E2E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1440" height="760" fill="url(#g)"/>
+  <circle cx="1120" cy="380" r="240" fill="none" stroke="#FAF9F6" stroke-opacity="0.14" stroke-width="1.5"/>
+  <rect x="860" y="130" width="420" height="500" fill="none" stroke="#FAF9F6" stroke-opacity="0.18" stroke-width="1"/>
+  <text x="96" y="120" font-family="Inter, Arial, sans-serif" font-size="14" letter-spacing="4" fill="#FAF9F6" fill-opacity="0.72">COLLECTION 01</text>
+  <text x="96" y="420" font-family="Georgia, serif" font-size="68" fill="#FAF9F6">Monochrome Edit</text>
+  <text x="96" y="668" font-family="Georgia, serif" font-size="24" fill="#FAF9F6" fill-opacity="0.8">meh. · KARACHI / LAHORE / ISLAMABAD</text>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720" width="600" height="720">
+  <rect width="600" height="720" fill="#EDEAE4"/>
+  <rect x="28" y="28" width="544" height="664" fill="none" stroke="#666666" stroke-opacity="0.22" stroke-width="1"/>
+  <text x="48" y="70" font-family="Inter, Arial, sans-serif" font-size="11" letter-spacing="3" fill="#666666">MEH. STUDIO ARCHIVE</text>
+  <path d="M225 160 L268 135 L332 135 L375 160 L400 340 L366 345 L350 220 L358 465 L242 465 L250 220 L234 345 L200 340 Z" fill="#141414" stroke="#666666" stroke-width="2"/>
+    <line x1="252" y1="305" x2="348" y2="305" stroke="#666666" stroke-width="2.5"/>
+  <text x="48" y="618" font-family="Georgia, serif" font-size="24" fill="#141414">Monochrome Wool Overcoat</text>
+  <text x="48" y="646" font-family="Inter, Arial, sans-serif" font-size="13" letter-spacing="1.5" fill="#666666">STRUCTURED TAILORING · BLACK</text>
+  <text x="552" y="646" text-anchor="end" font-family="Georgia, serif" font-size="18" fill="#141414">meh.</text>
+</svg>

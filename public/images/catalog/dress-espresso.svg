@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720" width="600" height="720">
+  <rect width="600" height="720" fill="#F1EDE7"/>
+  <rect x="28" y="28" width="544" height="664" fill="none" stroke="#7D6A5B" stroke-opacity="0.22" stroke-width="1"/>
+  <text x="48" y="70" font-family="Inter, Arial, sans-serif" font-size="11" letter-spacing="3" fill="#7D6A5B">MEH. STUDIO ARCHIVE</text>
+  <path d="M262 145 L338 145 L344 240 L368 465 L232 465 L256 240 Z" fill="#4A3728" stroke="#7D6A5B" stroke-width="2"/>
+  <text x="48" y="618" font-family="Georgia, serif" font-size="24" fill="#141414">Ribbed Knit Column Dress</text>
+  <text x="48" y="646" font-family="Inter, Arial, sans-serif" font-size="13" letter-spacing="1.5" fill="#7D6A5B">FINE GAUGE VISCOSE · ESPRESSO</text>
+  <text x="552" y="646" text-anchor="end" font-family="Georgia, serif" font-size="18" fill="#141414">meh.</text>
+</svg>
