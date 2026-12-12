@@ -1,6 +1,5 @@
 
-import OpenAI from "openai";
-
+import { GoogleGenAI } from "@google/genai";
 
 import { executeSql, queryOne, queryRows } from "@/db/pool";
 import { AuthenticatedUser } from "@/lib/auth";
@@ -26,84 +25,34 @@ STRICT RULES:
 7. Keep responses concise, structured, and executive-grade.
 `;
 
-// Convert Gemini-style schema types into JSON Schema types.
-function normalizeSchema(schema: any): any {
-  if (!schema || typeof schema !== "object") {
-    return schema;
-  }
-
-  const result: any = { ...schema };
-
-  if (typeof result.type === "string") {
-    result.type = result.type.toLowerCase();
-  }
-
-  if (result.properties) {
-    const properties: Record<string, any> = {};
-
-    for (const [key, value] of Object.entries(result.properties)) {
-      properties[key] = normalizeSchema(value);
-    }
-
-    result.properties = properties;
-  }
-
-  if (result.items) {
-    result.items = normalizeSchema(result.items);
-  }
-
-  if (result.anyOf) {
-    result.anyOf = result.anyOf.map(normalizeSchema);
-  }
-
-  if (result.oneOf) {
-    result.oneOf = result.oneOf.map(normalizeSchema);
-  }
-
-  return result;
-}
-
-// Convert existing ADMIN_TOOL_DEFS into OpenAI-compatible tools.
-const tools = ADMIN_TOOL_DEFS.map((tool) => {
-  const declaration = tool.declaration as any;
-
-  return {
-    type: "function" as const,
-    function: {
-      name: declaration.name,
-      description: declaration.description || "",
-      parameters: normalizeSchema(
-        declaration.parameters ||
-        declaration.parametersJsonSchema || {
-          type: "OBJECT",
-          properties: {},
-        }
-      ),
-    },
-  };
-});
-
-const ai = new OpenAI({
-  baseURL: "https://openrouter.ai/api/v1",
-  apiKey: env.openRouterApiKey,
-});
+const tools = [
+  {
+    functionDeclarations: ADMIN_TOOL_DEFS.map(
+      (tool) => tool.declaration
+    ),
+  },
+];
 
 export async function runAdminAiTurn(params: {
   admin: AuthenticatedUser;
   message: string;
   conversationId?: number | null;
 }) {
-  if (!env.openRouterApiKey) {
+  if (!env.geminiApiKey) {
     throw new Error(
-      "OPENROUTER_API_KEY is not configured. Add it to your .env file."
+      "GEMINI_API_KEY is not configured. Add it to your environment variables."
     );
   }
 
-  if (!env.openRouterModel) {
+  if (!env.geminiModel) {
     throw new Error(
-      "OPENROUTER_MODEL is not configured in environment variables."
+      "GEMINI_MODEL is not configured in environment variables."
     );
   }
+
+  const ai = new GoogleGenAI({
+    apiKey: env.geminiApiKey,
+  });
 
   let conversationId = params.conversationId ?? null;
 
@@ -134,17 +83,12 @@ export async function runAdminAiTurn(params: {
     [conversationId]
   );
 
-  const workingMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    {
-      role: "system",
-      content: ADMIN_SYSTEM_PROMPT,
-    },
-
-    ...historyRows.reverse().map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    })),
-  ];
+  const workingContents: any[] = historyRows
+    .reverse()
+    .map((message) => ({
+      role: message.role === "assistant" ? "model" : "user",
+      parts: [{ text: message.content }],
+    }));
 
   const executedTools: Array<{
     toolName: string;
@@ -157,100 +101,85 @@ export async function runAdminAiTurn(params: {
 
   let finalText = "";
 
-  // Maximum 6 tool-calling rounds per admin command.
+  // Maximum 6 Gemini tool-calling rounds per admin command.
   for (let step = 0; step < 6; step++) {
-    const response = await ai.chat.completions.create({
-      model: env.openRouterModel,
-      messages: workingMessages,
-      tools,
-      tool_choice: "auto",
-      temperature: 0.2,
+    const response = await ai.models.generateContent({
+      model: env.geminiModel,
+      contents: workingContents,
+      config: {
+        systemInstruction: ADMIN_SYSTEM_PROMPT,
+        tools,
+        temperature: 0.2,
+      },
     });
 
-    const assistantMessage = response.choices[0]?.message;
+    const functionCalls = response.functionCalls ?? [];
 
-    if (!assistantMessage) {
-      throw new Error("OpenRouter returned an empty response.");
-    }
-
-    const functionCalls = assistantMessage.tool_calls;
-
-    // No function calls: AI has generated its final response.
-    if (!functionCalls || functionCalls.length === 0) {
+    // No function calls: Gemini has generated its final response.
+    if (functionCalls.length === 0) {
       finalText =
-        typeof assistantMessage.content === "string"
-          ? assistantMessage.content
-          : "Completed.";
+        response.text?.trim() || "Completed.";
 
       break;
     }
-    // Preserve the assistant tool-call message.
-    workingMessages.push(assistantMessage);
-for (const call of functionCalls) {
-  if (call.type !== "function") {
-    continue;
-  }
 
-  const toolName = call.function.name;
+    // Preserve Gemini's model response containing function calls.
+    const modelContent = response.candidates?.[0]?.content;
 
-  let args: any;
+    if (modelContent) {
+      workingContents.push(modelContent);
+    }
 
-  try {
-    args = JSON.parse(call.function.arguments || "{}");
-  } catch {
-    const errorResult = {
-      success: false,
-      message: "Invalid JSON arguments returned by AI.",
-    };
+    for (const call of functionCalls) {
+      const toolName = call.name;
 
-    executedTools.push({
-      toolName,
-      args: call.function.arguments,
-      status: "error",
-      result: errorResult,
-    });
+      if (!toolName) {
+        continue;
+      }
 
-    workingMessages.push({
-      role: "tool",
-      tool_call_id: call.id,
-      content: JSON.stringify(errorResult),
-    });
+      const args =
+        (call.args ?? {}) as Record<string, any>;
 
-    continue;
-  }
+      const execRes = await runAuthorizedAdminTool({
+        toolName,
+        rawArgs: args,
+        admin: params.admin,
+        conversationId,
+      });
 
-  const execRes = await runAuthorizedAdminTool({
-    toolName,
-    rawArgs: args,
-    admin: params.admin,
-    conversationId,
-  });
+      executedTools.push({
+        toolName,
+        args,
+        status: execRes.status,
 
-  executedTools.push({
-    toolName,
-    args,
-    status: execRes.status,
+        actionLogId:
+          "actionLogId" in execRes
+            ? execRes.actionLogId
+            : undefined,
 
-    actionLogId:
-      "actionLogId" in execRes
-        ? execRes.actionLogId
-        : undefined,
+        previewSummary:
+          "previewSummary" in execRes
+            ? execRes.previewSummary
+            : undefined,
 
-    previewSummary:
-      "previewSummary" in execRes
-        ? execRes.previewSummary
-        : undefined,
+        result: execRes.result,
+      });
 
-    result: execRes.result,
-  });
-
-  workingMessages.push({
-    role: "tool",
-    tool_call_id: call.id,
-    content: JSON.stringify(execRes.result ?? null),
-  });
-}
-
+      // Send the backend tool result back to Gemini.
+      workingContents.push({
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: toolName,
+              response: {
+                result: execRes.result ?? null,
+              },
+            },
+          },
+        ],
+      });
+    }
   }
 
   if (!finalText) {
@@ -268,9 +197,9 @@ for (const call of functionCalls) {
       finalText,
 
       JSON.stringify(
-        executedTools.map((t) => ({
-          name: t.toolName,
-          args: t.args,
+        executedTools.map((tool) => ({
+          name: tool.toolName,
+          args: tool.args,
         }))
       ),
 
@@ -311,10 +240,10 @@ export async function listAdminAiHistory(adminUserId: number) {
   return {
     conversations,
 
-    actionLogs: actionLogs.map((l) => ({
-      ...l,
-      arguments_json: safeJsonParse(l.arguments_json, {}),
-      result_json: safeJsonParse(l.result_json, null),
+    actionLogs: actionLogs.map((log) => ({
+      ...log,
+      arguments_json: safeJsonParse(log.arguments_json, {}),
+      result_json: safeJsonParse(log.result_json, null),
     })),
   };
 }
@@ -346,10 +275,16 @@ export async function getAdminAiConversation(
   return {
     ...conv,
 
-    messages: messages.map((m) => ({
-      ...m,
-      tool_calls_json: safeJsonParse(m.tool_calls_json, []),
-      tool_results_json: safeJsonParse(m.tool_results_json, []),
+    messages: messages.map((message) => ({
+      ...message,
+      tool_calls_json: safeJsonParse(
+        message.tool_calls_json,
+        []
+      ),
+      tool_results_json: safeJsonParse(
+        message.tool_results_json,
+        []
+      ),
     })),
   };
 }
